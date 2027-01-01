@@ -15,7 +15,7 @@ export type BrowserJob = {
 
 export type BrowserResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
-  | { ok: false; error: string; message: string };
+  | { ok: false; error: string; message: string; debugScreenshot?: string | null };
 
 const RESULT_PREFIX = "__RESULT__";
 

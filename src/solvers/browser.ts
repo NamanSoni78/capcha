@@ -59,6 +59,8 @@ export const turnstileSchema = z.object({
   type: z.literal("TurnstileTask"),
   ...browserFields,
   sitekey: z.string().optional(),
+  /** Debug: attach a screenshot of the page when the solve fails. */
+  debug: z.boolean().optional(),
 });
 
 export const turnstileSolver = {
@@ -74,8 +76,12 @@ export const turnstileSolver = {
       proxy: task.proxy,
       userAgent: task.userAgent,
       waitMs: task.waitMs,
-    }, (f) => new ApiError(f.error === "TIMEOUT" ? "ERROR_TIMEOUT" : "ERROR_SOLVER_FAILED", `Turnstile: ${f.message}`));
-    return { token: r.token, userAgent: r.userAgent, clicks: r.clicks, sitekeyFound: r.sitekeyFound, pageUrl: r.pageUrl };
+      debug: task.debug ?? false,
+    }, (f) => new ApiError(
+      f.error === "TIMEOUT" ? "ERROR_TIMEOUT" : "ERROR_SOLVER_FAILED",
+      `Turnstile: ${f.message}${f.debugScreenshot ? " [debug screenshot] " + f.debugScreenshot : ""}`
+    ));
+    return { token: r.token, userAgent: r.userAgent, clicks: r.clicks, sitekeyFound: r.sitekeyFound, pageUrl: r.pageUrl, browserMode: r.browserMode };
   },
 } as const;
 

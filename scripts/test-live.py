@@ -146,7 +146,7 @@ if os.environ.get("SKIP_TURNSTILE"):
     print("\nTurnstile — skipped (SKIP_TURNSTILE is set)")
 else:
     print("\nTurnstile — real widget on", TURNSTILE_PAGE)
-    d = solve({"type": "TurnstileTask", "websiteURL": TURNSTILE_PAGE})
+    d = solve({"type": "TurnstileTask", "websiteURL": TURNSTILE_PAGE, "sitekey": "0x4AAAAAAHLKPt1p8jkaml1f", "debug": True})
     sol = d.get("solution") or {}
     token = sol.get("token")
     if d.get("status") == "ready" and token:
@@ -160,7 +160,13 @@ else:
         check("token ACCEPTED by the page (server-side siteverify)", verified and not rejected,
               (r.status_code, "rejected by siteverify" if rejected else r.text[:200]))
     else:
-        check("turnstile solve", False, d)
+        m = re.search(r"\[debug screenshot\] (data:image/png;base64,[A-Za-z0-9+/=]+)", str(d.get("errorDescription")))
+        if m:
+            import base64 as _b64
+            shot = "/tmp/turnstile-debug.png"
+            open(shot, "wb").write(_b64.b64decode(m.group(1).split(",", 1)[1]))
+            print("  debug screenshot saved:", shot)
+        check("turnstile solve", False, str(d.get("errorDescription"))[:220])
 
 print("\ngetBalance after the run")
 code, d = api("/getBalance", {"clientKey": KEY})

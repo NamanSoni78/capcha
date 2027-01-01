@@ -26,7 +26,7 @@ async function clickChallengeCheckbox(page) {
     try {
       const cb = frame.locator('input[type="checkbox"]');
       if ((await cb.count()) > 0 && (await cb.first().isVisible())) { await cb.first().click({ timeout: 2000 }); return true; }
-      const label = frame.locator('.cb-lb, label, .ctp-checkbox-label, .mark');
+      const label = frame.locator('.cb-lb, label, .ctp-checkbox-label, .mark, .cb-i, .ctp-checkbox-container');
       if ((await label.count()) > 0 && (await label.first().isVisible())) { await label.first().click({ timeout: 2000 }); return true; }
     } catch (e) {}
   }
@@ -81,7 +81,7 @@ export const TURNSTILE_SCRIPT = wrap(`  const { browser, page, ua } = await laun
         return null;
       });
       if (token && token.length > 20) {
-        out({ ok: true, token: token, userAgent: ua, clicks: clicks, sitekeyFound: sitekeyFound, pageUrl: page.url() });
+        out({ ok: true, token: token, userAgent: ua, clicks: clicks, sitekeyFound: sitekeyFound, pageUrl: page.url(), browserMode: process.env.DISPLAY ? 'headed' : 'headless' });
         await browser.close();
         return;
       }
@@ -90,12 +90,17 @@ export const TURNSTILE_SCRIPT = wrap(`  const { browser, page, ua } = await laun
     }
     const sawChallengeFrame = page.frames().some(function (f) { return f.url().indexOf('challenges.cloudflare.com') >= 0; });
     const title = await page.title().catch(function () { return '?'; });
+    let debugScreenshot = null;
+    if (cfg.debug) {
+      try { debugScreenshot = 'data:image/png;base64,' + (await page.screenshot({ type: 'png' })).toString('base64'); } catch (e) {}
+    }
     out({
       ok: false,
       error: 'NO_TOKEN',
       message: 'No token before the deadline. clicks=' + clicks +
         ', sitekeyFound=' + sitekeyFound +
         ', challengeFrame=' + sawChallengeFrame +
+        ', browserMode=' + (process.env.DISPLAY ? 'headed' : 'headless') +
         ', title=' + title +
         ', url=' + page.url() +
         '. The widget served an interactive challenge or scored this sandbox too low —' +
@@ -103,6 +108,7 @@ export const TURNSTILE_SCRIPT = wrap(`  const { browser, page, ua } = await laun
       clicks: clicks,
       sitekeyFound: sitekeyFound,
       sawChallengeFrame: sawChallengeFrame,
+      debugScreenshot: debugScreenshot,
     });
   } catch (e) {
     out({ ok: false, error: 'NAV_ERROR', message: String(e && e.message || e) });
