@@ -25,6 +25,9 @@ async function main() {
     .fromImage(`mcr.microsoft.com/playwright:v${PW_VERSION}-noble`)
     .runCmd(
       [
+        // xvfb = virtual display, so the solvers can run the real Chromium fully headed
+        // (a genuine browser instead of the easily-detected headless shell).
+        "apt-get update >/dev/null && apt-get install -y --no-install-recommends xvfb >/dev/null && rm -rf /var/lib/apt/lists/*",
         "mkdir -p /app/browser",
         `cd /app/browser && npm init -y >/dev/null 2>&1 && npm install playwright@${PW_VERSION} --no-audit --no-fund --loglevel=error`,
         "chmod -R a+rwX /app/browser",

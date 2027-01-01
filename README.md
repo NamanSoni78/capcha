@@ -38,19 +38,16 @@ Use this against sites you own or are authorised to test.
 
 You need only a browser and one Colab notebook — no local tools, no commands.
 
-1. Download **`setup/colab-deploy.ipynb`** (from the same place you got this project — it is
-   *not* inside the zip; the whole project is already embedded in the notebook itself).
-2. Open [colab.research.google.com](https://colab.research.google.com) → **File → Upload notebook**.
-3. Fill the form in **Step 1** (GitHub token, Turso URL + token, admin credentials — each guide
-   below explains exactly where to click in your browser).
-4. Run the cells top to bottom. The notebook:
-   - creates a **private GitHub repo** with the whole project (GitHub API, one commit),
-   - creates the **Turso tables** (libsql HTTP pipeline — schema read from the source itself),
-   - builds the **E2B browser template** (Chromium + Playwright image), and
+1. Deploy the code (all in the browser): extract `captcha-service.zip`, open your GitHub repo's
+   **Upload files** page, drag the extracted folder in, and import the repo on vercel.com with
+   the five environment variables (`setup/01`–`setup/04` cover every click).
+2. Open [colab.research.google.com](https://colab.research.google.com) → **File → Upload notebook**
+   → upload `setup/colab-deploy.ipynb`, fill the form in **Step 1** and run the cells:
+   - verifies Turso and creates the tables (schema embedded from the project source),
+   - builds the **E2B browser template** (Chromium + Playwright + a virtual display so the
+     browser runs headed), and
    - runs a real **end-to-end test** against your deployment (login, key creation, error paths,
      an exact-coordinate slider solve, and an image → text solve if you configured a model).
-5. The only manual step (~3 minutes, in your browser): import the repo on vercel.com and set the
-   five environment variables. The notebook's Phase 2 cell shows the exact table.
 
 The `setup/` guides (also shipped inside the repo):
 
@@ -134,7 +131,10 @@ npm run dev                   # http://localhost:3000
 # it runs a mock OpenAI-compatible server in-process):
 BASE_URL=http://localhost:3000 ADMIN_USERNAME=… ADMIN_PASSWORD=… npm run smoke
 
-# Rebuild setup/colab-deploy.ipynb after changing anything (embeds download/captcha-service.zip):
+# Live test against a deployed instance (generates its own test images, closed-loop Turnstile):
+BASE_URL=https://capcha.namansoni.in CLIENT_KEY=csk_… python3 scripts/test-live.py
+
+# Rebuild setup/colab-deploy.ipynb (embeds the schema from src/lib/db.ts):
 node scripts/make-colab-notebook.mjs
 ```
 
@@ -166,7 +166,8 @@ src/solvers/                     one file per task type + the Playwright scripts
 src/content/docs.ts              the API documentation rendered in the dashboard
 setup/                           browser-only setup guides + the Colab deploy notebook (not in builds)
 scripts/build-e2b-template.ts    builds the E2B sandbox template
-scripts/make-colab-notebook.mjs  regenerates setup/colab-deploy.ipynb with the zip embedded
+scripts/test-live.py            live end-to-end test against a deployment
+scripts/make-colab-notebook.mjs  regenerates setup/colab-deploy.ipynb (configure + verify)
 scripts/smoke-test.ts            end-to-end smoke test
 ```
 

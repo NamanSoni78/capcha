@@ -42,9 +42,13 @@ export async function runBrowserJob<T extends Record<string, unknown>>(job: Brow
     await sandbox.files.write("/tmp/job/config.json", JSON.stringify(job.args));
     await sandbox.files.write("/app/browser/job-script.js", job.script);
 
-    const run = await sandbox.commands.run("cd /app/browser && node job-script.js", {
-      timeoutMs: job.timeoutMs,
-    });
+    // Run under a virtual display when the template has one (xvfb), so Chromium runs fully
+    // headed — a real browser with a real fingerprint, nothing spoofed. Without xvfb the
+    // script falls back to headless mode by itself.
+    const run = await sandbox.commands.run(
+      "cd /app/browser && if command -v xvfb-run >/dev/null 2>&1; then xvfb-run -a --server-args='-screen 0 1280x800x24' node job-script.js; else node job-script.js; fi",
+      { timeoutMs: job.timeoutMs }
+    );
 
     const line = run.stdout.split("\n").find((l) => l.startsWith(RESULT_PREFIX));
     if (line) {

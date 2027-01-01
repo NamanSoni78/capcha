@@ -26,6 +26,8 @@ const template = Template()
   .fromImage("mcr.microsoft.com/playwright:v1.66.1-noble") // Chromium + all system libs
   .runCmd(
     [
+      // xvfb = virtual display, so solvers run the real Chromium fully headed
+      "apt-get update >/dev/null && apt-get install -y --no-install-recommends xvfb >/dev/null && rm -rf /var/lib/apt/lists/*",
       "mkdir -p /app/browser",
       "cd /app/browser && npm init -y >/dev/null 2>&1 && npm install playwright@1.66.1 --no-audit --no-fund --loglevel=error",
       "chmod -R a+rwX /app/browser",

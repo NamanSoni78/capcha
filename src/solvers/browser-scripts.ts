@@ -35,9 +35,12 @@ async function clickChallengeCheckbox(page) {
 async function launch() {
   // The E2B microVM is the isolation boundary, so Chromium's own sandbox layer is disabled
   // (it cannot use user namespaces inside many VM/container setups).
+  // When a virtual display is available (template built with xvfb), run the real browser
+  // headed: a genuine full Chromium instead of the easily-detected headless shell.
+  const headed = !!process.env.DISPLAY;
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, chromiumSandbox: false, proxy: cfg.proxy || undefined });
+    browser = await chromium.launch({ headless: !headed, chromiumSandbox: false, proxy: cfg.proxy || undefined });
   } catch (e) {
     const listing = fs.existsSync('/ms-playwright')
       ? ' /ms-playwright contains: ' + fs.readdirSync('/ms-playwright').join(', ')
@@ -85,7 +88,22 @@ export const TURNSTILE_SCRIPT = wrap(`  const { browser, page, ua } = await laun
       if (await clickChallengeCheckbox(page)) clicks += 1;
       await page.waitForTimeout(1000);
     }
-    out({ ok: false, error: 'NO_TOKEN', message: 'The widget did not issue a token before the deadline. It probably showed an interactive challenge or scored the sandbox IP too low.', clicks: clicks, sitekeyFound: sitekeyFound });
+    const sawChallengeFrame = page.frames().some(function (f) { return f.url().indexOf('challenges.cloudflare.com') >= 0; });
+    const title = await page.title().catch(function () { return '?'; });
+    out({
+      ok: false,
+      error: 'NO_TOKEN',
+      message: 'No token before the deadline. clicks=' + clicks +
+        ', sitekeyFound=' + sitekeyFound +
+        ', challengeFrame=' + sawChallengeFrame +
+        ', title=' + title +
+        ', url=' + page.url() +
+        '. The widget served an interactive challenge or scored this sandbox too low —' +
+        ' retry, or pass your own proxy.',
+      clicks: clicks,
+      sitekeyFound: sitekeyFound,
+      sawChallengeFrame: sawChallengeFrame,
+    });
   } catch (e) {
     out({ ok: false, error: 'NAV_ERROR', message: String(e && e.message || e) });
   } finally {
