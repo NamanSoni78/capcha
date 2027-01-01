@@ -7,8 +7,16 @@
  * hides automation — the goal is to exercise the legitimate widget flow.
  */
 
-const PRELUDE = `const { chromium } = require('playwright');
-const fs = require('fs');
+const PRELUDE = `const fs = require('fs');
+// The Playwright Docker image installs browsers into /ms-playwright and points the
+// PLAYWRIGHT_BROWSERS_PATH env at it. E2B template builds do not carry base-image ENVs
+// over, so set it here when the directory exists — otherwise launch() looks in
+// ~/.cache/ms-playwright and finds nothing. Set BEFORE requiring playwright so any
+// import-time registry capture also sees it.
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH && fs.existsSync('/ms-playwright')) {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = '/ms-playwright';
+}
+const { chromium } = require('playwright');
 const cfg = JSON.parse(fs.readFileSync('/tmp/job/config.json', 'utf8'));
 function out(o) { process.stdout.write('__RESULT__' + JSON.stringify(o) + '\\n'); }
 async function clickChallengeCheckbox(page) {
@@ -27,7 +35,15 @@ async function clickChallengeCheckbox(page) {
 async function launch() {
   // The E2B microVM is the isolation boundary, so Chromium's own sandbox layer is disabled
   // (it cannot use user namespaces inside many VM/container setups).
-  const browser = await chromium.launch({ headless: true, chromiumSandbox: false, proxy: cfg.proxy || undefined });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, chromiumSandbox: false, proxy: cfg.proxy || undefined });
+  } catch (e) {
+    const listing = fs.existsSync('/ms-playwright')
+      ? ' /ms-playwright contains: ' + fs.readdirSync('/ms-playwright').join(', ')
+      : ' /ms-playwright is missing — the sandbox template was built without the Playwright image.';
+    throw new Error(String(e && e.message || e) + listing);
+  }
   const context = await browser.newContext({
     locale: 'en-US',
     timezoneId: 'UTC',

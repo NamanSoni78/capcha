@@ -10,6 +10,7 @@
  */
 import http from "node:http";
 import { PNG } from "pngjs";
+import { chatText } from "../src/lib/openai";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const USER = process.env.ADMIN_USERNAME ?? "admin";
@@ -62,8 +63,16 @@ function startMockLlm(): Promise<{ url: string; close: () => void; calls: Record
         const sys = body.messages?.[0]?.content ?? "";
         const isGrid = String(sys).includes("row-major");
         const hasImage = JSON.stringify(body.messages).includes("data:image/");
-        const content = isGrid ? '{"tiles":[0,4,8]}' : hasImage ? "K7pQz" : "no-image";
-        res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }));
+        if (isGrid) {
+          res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: '{"tiles":[0,4,8]}' } }] }));
+        } else if (hasImage) {
+          // Simulates a reasoning model: empty visible content, answer at the end of reasoning.
+          res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "", reasoning_content: "I read the characters one by one.\nK7pQz" }, finish_reason: "stop" }] }));
+        } else if ((body.max_tokens ?? 0) < 100) {
+          res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "" }, finish_reason: "length" }] }));
+        } else {
+          res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "no-image" } }] }));
+        }
       } else if (url.endsWith("/audio/transcriptions")) {
         res.end(JSON.stringify({ text: " 4 8 2 9 1 3 " }));
       } else {
@@ -226,7 +235,14 @@ async function main() {
   check("private-URL image fetch rejected", ssrf.json?.errorCode === "ERROR_BAD_PARAMETERS", ssrf.json);
   const b64 = Buffer.from(tinyPng()).toString("base64");
   const ocr = await call("/api/createTask", { clientKey: key, task: { type: "ImageToTextTask", body: b64 } });
-  check("ImageToTextTask → { text: 'K7pQz' }", ocr.json?.status === "ready" && ocr.json?.solution?.text === "K7pQz", ocr.json);
+  check("ImageToTextTask → { text: 'K7pQz' } (reasoning model: answer taken from the reasoning tail)", ocr.json?.status === "ready" && ocr.json?.solution?.text === "K7pQz", ocr.json);
+  let truncated: string | null = null;
+  try {
+    await chatText({ provider: { baseUrl: mock.url, apiKey: "sk-test", model: "mock" }, messages: [{ role: "user", content: "hi" }], maxTokens: 50, timeoutMs: 5_000 });
+  } catch (e) {
+    truncated = (e as { code?: string; message: string }).code === "ERROR_UPSTREAM" ? (e as Error).message : null;
+  }
+  check("reasoning model that exhausts max_tokens → clear actionable error", Boolean(truncated && /max_tokens/.test(truncated)), truncated);
   const grid = await call("/api/createTask", { clientKey: key, task: { type: "GridSelectTask", body: b64, prompt: "cats" } });
   check("GridSelectTask → { tiles: [0,4,8] }", grid.json?.status === "ready" && JSON.stringify(grid.json?.solution?.tiles) === "[0,4,8]", grid.json);
   const wav = Buffer.alloc(44 + 100);

@@ -57,7 +57,7 @@ export const imageToTextSolver: Solver<z.infer<typeof imageToTextSchema>> = {
           ],
         },
       ],
-      maxTokens: 64,
+      maxTokens: 512,
       timeoutMs: Math.max(remaining(ctx, 5_000), 5_000),
     });
     const answer = clean(text, task);

@@ -67,12 +67,34 @@ export async function chatText(opts: {
   const raw = await handleUpstream(res, "Vision model");
   try {
     const j = JSON.parse(raw);
-    const content = j?.choices?.[0]?.message?.content;
-    if (typeof content === "string") return content;
+    const msg = j?.choices?.[0]?.message;
+    const finish = j?.choices?.[0]?.finish_reason;
+    let content = msg?.content;
     // Some providers return an array of content parts.
-    if (Array.isArray(content)) return content.map((p: { text?: string }) => p?.text ?? "").join("");
-    throw new Error("no content in response");
+    if (Array.isArray(content)) content = content.map((p: { text?: string }) => p?.text ?? "").join("");
+    if (typeof content !== "string") content = "";
+    if (content.trim()) return content;
+    // Empty visible content. Reasoning-style models sometimes leave the answer in the
+    // reasoning channel, or burn the whole max_tokens budget before writing anything.
+    const reasoning =
+      typeof msg?.reasoning_content === "string"
+        ? msg.reasoning_content
+        : typeof msg?.reasoning === "string"
+          ? msg.reasoning
+          : "";
+    if (reasoning.trim()) {
+      const tail = reasoning.trim().split("\n").filter(Boolean).pop() ?? "";
+      if (tail.trim()) return tail;
+    }
+    if (finish === "length") {
+      throw new ApiError(
+        "ERROR_UPSTREAM",
+        `The model used all ${opts.maxTokens ?? 512} max_tokens before producing any visible answer (typical for reasoning models). Raise the token budget or use a non-reasoning model.`
+      );
+    }
+    throw new ApiError("ERROR_UPSTREAM", "The model returned an empty answer with no reasoning output. Try a different vision model.");
   } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError("ERROR_UPSTREAM", `Vision model returned an unexpected response: ${(e as Error).message}`);
   }
 }
